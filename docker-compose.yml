@@ -1,0 +1,71 @@
+services:
+  backend:
+    build:
+      context: ./detector-server
+      dockerfile: Dockerfile
+    container_name: gym-face-backend
+    environment:
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      DATABASE_URL: postgresql://gym:gym@postgres:5432/gym_faces
+      CHECKIN_COOLDOWN_SECONDS: "30"
+      INSIGHTFACE_MODEL_NAME: buffalo_l
+      INSIGHTFACE_MODEL_ROOT: /app
+      FACE_SEARCH_TOP_K: "10"
+      MATCH_MARGIN: "0.03"
+      MATCH_THRESHOLD: "0.45"
+      OFFLINE_INSIGHTFACE_MODEL_NAME: buffalo_sc
+      OFFLINE_MATCH_MARGIN: "0.04"
+      OFFLINE_MATCH_THRESHOLD: "0.3"
+      OFFLINE_MODEL_KEY: buffalo_sc
+      OFFLINE_QDRANT_COLLECTION: gym_face_embeddings_buffalo_sc
+      ONLINE_MODEL_KEY: buffalo_l
+      QDRANT_COLLECTION: gym_face_embeddings
+      QDRANT_URL: http://qdrant:6333
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./detector-server/models:/app/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: gym-face-postgres
+    environment:
+      POSTGRES_DB: gym_faces
+      POSTGRES_USER: gym
+      POSTGRES_PASSWORD: gym
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gym -d gym_faces"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: gym-face-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  qdrant-data:
